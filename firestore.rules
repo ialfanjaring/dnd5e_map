@@ -1,0 +1,166 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    // Cuentas email/contraseña deben tener el email verificado; Google ya viene verificado.
+    function verified() {
+      return signedIn() && request.auth.token.email_verified == true;
+    }
+    function isMaster(code) {
+      return verified() &&
+        get(/databases/$(database)/documents/games/$(code)).data.masterUid == request.auth.uid;
+    }
+    function isMember(code) {
+      return verified() &&
+        exists(/databases/$(database)/documents/games/$(code)/players/$(request.auth.uid));
+    }
+
+    // Personajes y criaturas: solo su propietario (campo ownerUid)
+    match /characters/{id} {
+      allow read, update, delete: if verified() && resource.data.ownerUid == request.auth.uid;
+      allow create: if verified() && request.resource.data.ownerUid == request.auth.uid;
+    }
+    match /creatures/{id} {
+      allow read, update, delete: if verified() && resource.data.ownerUid == request.auth.uid;
+      allow create: if verified() && request.resource.data.ownerUid == request.auth.uid;
+    }
+
+    // Datos del usuario: solo su propietario
+    match /users/{uid}/{document=**} {
+      allow read, write: if verified() && request.auth.uid == uid;
+    }
+
+    match /games/{code} {
+      // Solo se puede listar las partidas propias (para reconectar como Master)
+      allow list: if verified() && resource.data.masterUid == request.auth.uid;
+      allow get: if verified();
+      allow create: if verified() && request.resource.data.masterUid == request.auth.uid;
+      // Los miembros solo pueden actualizar la marca de actividad
+      allow update: if isMaster(code) ||
+        (isMember(code) &&
+         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastActivity']));
+      allow delete: if isMaster(code);
+
+      match /players/{uid} {
+        allow read: if isMaster(code) || isMember(code) || request.auth.uid == uid;
+        allow create: if verified() && request.auth.uid == uid;
+        allow update: if isMaster(code) || (verified() && request.auth.uid == uid);
+        allow delete: if isMaster(code) || (verified() && request.auth.uid == uid);
+      }
+
+      match /creatures/{id} {
+        allow read, write: if isMaster(code);
+      }
+
+      match /tokens/{id} {
+        allow read: if isMaster(code) || isMember(code);
+        // Un jugador que entra con la partida ya empezada crea su propia ficha
+        allow create: if isMaster(code) ||
+          (isMember(code) && id == 'p_' + request.auth.uid &&
+           request.resource.data.kind == 'player' &&
+           request.resource.data.refId == request.auth.uid);
+        allow delete: if isMaster(code);
+        allow update: if isMaster(code) ||
+          (isMember(code) && id == 'p_' + request.auth.uid);
+      }
+
+      match /map/{doc} {
+        allow read: if isMaster(code) || isMember(code);
+        allow write: if isMaster(code);
+      }
+
+      // Iniciativa: el Master edita todo. Un jugador solo puede (a) pasar el
+      // turno cuando le toca (current y round) y (b) tirar su propia
+      // iniciativa en la fase de tiradas (rolls.p_<uid>, una sola vez).
+      match /combat/{doc} {
+        allow read: if isMaster(code) || isMember(code);
+        allow create, delete: if isMaster(code);
+        allow update: if isMaster(code) ||
+          (isMember(code) &&
+           ((resource.data.current == 'p_' + request.auth.uid &&
+             request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['current', 'round'])) ||
+            (resource.data.phase == 'rolling' &&
+             request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['rolls']) &&
+             request.resource.data.rolls.diff(resource.data.rolls)
+               .affectedKeys().hasOnly(['p_' + request.auth.uid]) &&
+             !(('p_' + request.auth.uid) in resource.data.rolls) &&
+             request.resource.data.rolls['p_' + request.auth.uid].roll is int &&
+             request.resource.data.rolls['p_' + request.auth.uid].roll >= 1 &&
+             request.resource.data.rolls['p_' + request.auth.uid].roll <= 20 &&
+             request.resource.data.rolls['p_' + request.auth.uid].mod is int &&
+             request.resource.data.rolls['p_' + request.auth.uid].mod >= -10 &&
+             request.resource.data.rolls['p_' + request.auth.uid].mod <= 30)));
+      }
+
+      match /rolls/{id} {
+        allow read: if isMaster(code) || isMember(code);
+        allow create: if (isMaster(code) || isMember(code));
+        allow update: if false;
+        allow delete: if isMaster(code);
+      }
+
+      // Recorrido que alguien está dibujando: lo ven todos; cada uno el suyo
+      match /paths/{uid} {
+        allow read: if isMaster(code) || isMember(code);
+        allow create, update, delete: if (isMaster(code) || isMember(code)) &&
+          uid == request.auth.uid;
+      }
+
+      // Chat: mensajes a todos, solo al Master ('master') o del Master a un
+      // jugador (su uid). Cada uno ve los suyos y los que van para él.
+      match /chat/{id} {
+        allow read: if isMaster(code) ||
+          (isMember(code) && (resource.data.to == 'all' ||
+                              resource.data.uid == request.auth.uid ||
+                              resource.data.to == request.auth.uid));
+        allow create: if (isMaster(code) || isMember(code)) &&
+          request.resource.data.uid == request.auth.uid &&
+          request.resource.data.text is string &&
+          request.resource.data.text.size() > 0 &&
+          request.resource.data.text.size() <= 500;
+        allow delete: if isMaster(code);
+      }
+
+      // Peticiones al Master (desmarcar una acción en combate): el jugador
+      // crea y borra la suya; el Master la lee y la responde
+      match /requests/{id} {
+        allow read: if isMaster(code) ||
+          (isMember(code) && resource.data.uid == request.auth.uid);
+        allow create: if isMember(code) &&
+          request.resource.data.uid == request.auth.uid &&
+          request.resource.data.status == 'pending' &&
+          id.matches(request.auth.uid + '_.*');
+        allow update: if isMaster(code) ||
+          (isMember(code) && resource.data.uid == request.auth.uid &&
+           request.resource.data.uid == request.auth.uid &&
+           request.resource.data.status == 'pending');
+        allow delete: if isMaster(code) ||
+          (isMember(code) && resource.data.uid == request.auth.uid);
+      }
+
+      // Marcas en casillas: las ven todos; cada uno crea y borra las suyas
+      // (el Master puede borrar todas)
+      match /pings/{id} {
+        allow read: if isMaster(code) || isMember(code);
+        allow create, update: if (isMaster(code) || isMember(code)) &&
+          request.resource.data.uid == request.auth.uid &&
+          id.matches(request.auth.uid + '_.*');
+        allow delete: if isMaster(code) ||
+          (isMember(code) && resource.data.uid == request.auth.uid);
+      }
+
+      // Tiradas ocultas: solo las ve quien las hace y el Master
+      match /hiddenRolls/{id} {
+        allow read: if isMaster(code) ||
+          (isMember(code) && resource.data.uid == request.auth.uid);
+        allow create: if (isMaster(code) || isMember(code)) &&
+          request.resource.data.uid == request.auth.uid;
+        allow update: if false;
+        allow delete: if isMaster(code);
+      }
+    }
+  }
+}

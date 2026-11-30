@@ -745,6 +745,6 @@ class Scenes {
   static String label(String name) {
     final m = RegExp(r'^(Piso|Escena) (\d+)$').firstMatch(name.trim());
     if (m != null) return '${tr('Escena')} ${m.group(2)}';
-    return name;
+    return tr(name);
   }
 }

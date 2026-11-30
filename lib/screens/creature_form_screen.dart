@@ -282,7 +282,7 @@ class _CreatureFormScreenState extends State<CreatureFormScreen> {
         ),
         const SizedBox(height: 12),
         _dropdown(
-          tr('Valor de desafío (FP)'),
+          tr('Valor de desafío (VD)'),
           _cr,
           CreatureData.challengeRatings.keys.toList(),
           (v) => _cr = v,

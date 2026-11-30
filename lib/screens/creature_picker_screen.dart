@@ -197,7 +197,7 @@ class _CreaturePickerScreenState extends State<CreaturePickerScreen>
                               const SizedBox(width: 12),
                               DropdownButton<String?>(
                                 value: _crKey,
-                                hint: const Tx('FP'),
+                                hint: const Tx('VD'),
                                 items: [
                                   const DropdownMenuItem<String?>(
                                     value: null,

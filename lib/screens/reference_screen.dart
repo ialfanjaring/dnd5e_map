@@ -46,41 +46,29 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
                 textScaler: MediaQuery.textScalerOf(context)
                     .clamp(minScaleFactor: 0.8, maxScaleFactor: 1.1),
               ),
-              child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: SegmentedButton<int>(
-                showSelectedIcon: false,
-                segments: [
-                  ButtonSegment(
-                    value: 3,
-                    icon: const Icon(Icons.school_outlined),
-                    label: Text(tr('Manual')),
-                  ),
-                  ButtonSegment(
-                    value: 4,
-                    icon: const Icon(Icons.bolt),
-                    label: Text(tr('Acciones')),
-                  ),
-                  ButtonSegment(
-                    value: 0,
-                    icon: const Icon(Icons.shield_outlined),
-                    label: Text(tr('Clases')),
-                  ),
-                  ButtonSegment(
-                    value: 1,
-                    icon: const Icon(Icons.groups_outlined),
-                    label: Text(tr('Razas')),
-                  ),
-                  ButtonSegment(
-                    value: 2,
-                    icon: const Icon(Icons.auto_fix_high),
-                    label: Text(tr('Hechizos')),
-                  ),
+              // Botones en varias filas si no caben (en el panel de la
+              // partida no hay sitio para desplazarlos con el ratón)
+              child: Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final (value, icon, label) in [
+                    (3, Icons.school_outlined, 'Manual'),
+                    (4, Icons.bolt, 'Acciones'),
+                    (0, Icons.shield_outlined, 'Clases'),
+                    (1, Icons.groups_outlined, 'Razas'),
+                    (2, Icons.auto_fix_high, 'Hechizos'),
+                  ])
+                    ChoiceChip(
+                      avatar: Icon(icon, size: 18),
+                      label: Text(tr(label)),
+                      selected: _section == value,
+                      showCheckmark: false,
+                      onSelected: (_) => setState(() => _section = value),
+                    ),
                 ],
-                selected: {_section},
-                onSelectionChanged: (s) => setState(() => _section = s.first),
               ),
-            ),
             ),
           ),
           Expanded(

@@ -296,7 +296,7 @@ class _GameCreatureTile extends StatelessWidget {
                             ),
                             Text(
                               '${tr('CA')} ${c.armorClass} · '
-                              '${current == 0 ? tr('Derrotado') : '${tr('FP')} ${c.challengeRating}'}'
+                              '${current == 0 ? tr('Derrotado') : '${tr('VD')} ${c.challengeRating}'}'
                               '${t == null ? '' : (t.hidden ? ' · ${tr('Fuera del mapa')}' : ' · ${tr('En el mapa')}')}',
                               style: TextStyle(
                                 fontSize: 12,

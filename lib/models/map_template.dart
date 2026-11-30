@@ -179,6 +179,11 @@ class _Builder {
         cells: Map.of(cells),
         extraFloors: [for (final u in upper) Map.of(u.cells)],
         floorNames: floorNames,
+        // Cada escena con su tamaño
+        floorSizes: [
+          (cols: cols, rows: rows),
+          for (final u in upper) (cols: u.cols, rows: u.rows),
+        ],
         builtIn: true,
       );
 }
@@ -186,6 +191,7 @@ class _Builder {
 /// Mapas predeterminados.
 class DefaultMaps {
   static final List<MapTemplate> all = [
+    _tutorialAdventure(),
     _open(),
     _dungeon(),
     _tavern(),
@@ -197,6 +203,143 @@ class DefaultMaps {
     _palace(),
     _barn(),
   ];
+
+  /// Mapa de tutorial: cinco escenas de tamaños distintos (ninguna mayor de
+  /// 20×20) unidas por puertas, escaleras y un portal con número:
+  ///   Bosque ─puerta 1─ Patio del castillo ─puerta 2─ Salón del trono
+  ///                          │ escalera 3
+  ///                       Mazmorra ─portal 4─ Cueva del tesoro
+  /// La mazmorra tiene una sala secreta en la zona 1 para practicar a ocultar.
+  static MapTemplate _tutorialAdventure() {
+    String link(String id, int n) => Terrains.encode(id, null, n);
+
+    // ---------------- 1. Bosque (20 × 14) ----------------
+    final forest = _Builder(20, 14);
+    forest.fill(0, 0, 20, 14, 'grass');
+    // Árboles por los bordes y en grupos
+    forest.fill(0, 0, 20, 2, 'forest');
+    forest.fill(0, 12, 20, 2, 'forest');
+    forest.fill(0, 2, 2, 10, 'forest');
+    forest.fill(4, 3, 3, 2, 'forest');
+    forest.fill(12, 9, 3, 2, 'forest');
+    // Camino de tierra hasta la puerta del castillo (al este)
+    forest.fill(1, 7, 19, 1, 'dirt');
+    forest.fill(2, 6, 1, 1, 'dirt');
+    // Río con un puente de madera
+    forest.fill(9, 2, 2, 10, 'water');
+    forest.fill(9, 7, 2, 1, 'wood');
+    // Barro, rocas y un cofre escondido entre los árboles
+    forest.fill(14, 4, 2, 2, 'mud');
+    forest.put(6, 10, 'rough');
+    forest.put(16, 3, 'rough');
+    forest.put(5, 4, 'chest');
+    // Muralla del castillo y su puerta (conexión 1)
+    forest.fill(19, 2, 1, 10, 'wall');
+    forest.put(19, 7, link('door', 1));
+
+    // ---------------- 2. Patio del castillo (16 × 16) ----------------
+    final yard = _Builder(16, 16);
+    yard.fill(0, 0, 16, 16, 'cobble');
+    yard.box(0, 0, 16, 16, 'wall');
+    yard.put(0, 8, link('door', 1)); // vuelve al bosque
+    yard.put(8, 0, link('door', 2)); // sube al salón del trono
+    // Jardín con fuente en el centro
+    yard.fill(6, 6, 4, 4, 'flowers');
+    yard.fill(7, 7, 2, 2, 'fountain');
+    yard.fill(2, 2, 3, 1, 'hedge');
+    yard.fill(11, 2, 3, 1, 'hedge');
+    // Establos y almacén
+    yard.box(11, 11, 4, 4, 'woodwall');
+    yard.put(11, 12, 'door');
+    yard.fill(12, 12, 2, 2, 'wood');
+    yard.put(13, 13, 'furniture');
+    // Escalera a la mazmorra (conexión 3)
+    yard.fill(2, 12, 3, 3, 'stone');
+    yard.put(3, 13, link('stairsdown', 3));
+
+    // ---------------- 3. Salón del trono (12 × 10) ----------------
+    final hall = _Builder(12, 10);
+    hall.fill(0, 0, 12, 10, 'marble');
+    hall.box(0, 0, 12, 10, 'palacewall');
+    hall.put(6, 9, link('door', 2)); // vuelve al patio
+    hall.fill(5, 2, 2, 7, 'royalcarpet');
+    hall.put(5, 1, 'throne');
+    hall.put(6, 1, 'throne');
+    for (final y in [2, 5, 7]) {
+      hall.put(2, y, 'column');
+      hall.put(9, y, 'column');
+    }
+    hall.put(1, 1, 'statue');
+    hall.put(10, 1, 'statue');
+
+    // ---------------- 4. Mazmorra (20 × 20) ----------------
+    final dungeon = _Builder(20, 20);
+    dungeon.fill(0, 0, 20, 20, 'stone');
+    dungeon.box(0, 0, 20, 20, 'wall');
+    // Escalera de vuelta al patio (conexión 3)
+    dungeon.put(2, 2, link('stairsup', 3));
+    // Pasillo central y muros de las salas
+    for (var x = 1; x < 19; x++) {
+      if (x != 4 && x != 15) dungeon.put(x, 6, 'wall');
+      if (x != 9) dungeon.put(x, 13, 'wall');
+    }
+    for (var y = 7; y < 13; y++) {
+      dungeon.put(6, y, 'wall');
+      dungeon.put(13, y, 'wall');
+    }
+    dungeon.put(4, 6, 'door');
+    dungeon.put(15, 6, 'door');
+    dungeon.put(9, 13, 'door');
+    dungeon.put(6, 9, 'door');
+    dungeon.put(13, 9, 'door');
+    // Celdas con rejas (oeste)
+    dungeon.fill(1, 7, 5, 1, 'bars');
+    dungeon.put(3, 10, 'furniture');
+    // Sala de la lava (este)
+    dungeon.fill(15, 8, 3, 3, 'lava');
+    // Sala central: escombros y pilares
+    dungeon.fill(8, 9, 3, 2, 'rough');
+    dungeon.put(7, 7, 'pillar');
+    dungeon.put(12, 7, 'pillar');
+    // Estanque al norte
+    dungeon.fill(8, 2, 4, 2, 'water');
+    // Sala secreta al sur: zona 1 (el Master la oculta hasta que la
+    // descubran) con el portal a la cueva (conexión 4) y un cofre
+    for (var y = 14; y < 19; y++) {
+      for (var x = 1; x < 19; x++) {
+        final v = dungeon.cells[cellKey(x, y)] ?? 'stone';
+        dungeon.put(x, y, Terrains.withZone(v, 1)!);
+      }
+    }
+    dungeon.put(16, 16, Terrains.withZone(link('teleport', 4), 1)!);
+    dungeon.put(3, 17, Terrains.withZone('chest', 1)!);
+
+    // ---------------- 5. Cueva del tesoro (10 × 8) ----------------
+    final cave = _Builder(10, 8);
+    cave.fill(0, 0, 10, 8, 'dirt');
+    cave.box(0, 0, 10, 8, 'wall');
+    cave.fill(1, 1, 2, 2, 'wall');
+    cave.fill(7, 5, 2, 2, 'wall');
+    cave.fill(4, 1, 3, 2, 'deepwater');
+    cave.fill(1, 5, 3, 2, 'rough');
+    cave.put(2, 3, link('teleport', 4)); // vuelve a la mazmorra
+    cave.put(7, 2, 'chest');
+    cave.put(8, 3, 'chest');
+
+    return forest.build(
+      'Tutorial: la aventura',
+      'Bosque, castillo, salón del trono, mazmorra y cueva: cinco escenas '
+          'de tamaños distintos unidas por puertas, escaleras y un portal.',
+      upper: [yard, hall, dungeon, cave],
+      floorNames: [
+        'Bosque',
+        'Patio del castillo',
+        'Salón del trono',
+        'Mazmorra',
+        'Cueva del tesoro',
+      ],
+    );
+  }
 
   static MapTemplate _open() {
     final b = _Builder(20, 14);

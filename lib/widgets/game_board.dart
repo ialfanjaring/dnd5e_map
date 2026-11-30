@@ -1,13 +1,16 @@
 import 'dart:math';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
+import '../i18n/i18n.dart';
 import '../models/game_models.dart';
 import 'terrain_painter.dart';
 import 'death_saves_card.dart';
 
-/// Mapa de cuadrículas con terreno y fichas. Siempre está encajado y centrado:
-/// no admite zoom ni desplazamiento.
+/// Mapa de cuadrículas con terreno y fichas. Empieza encajado y centrado; con
+/// los botones de zoom (o la rueda del ratón) se amplía, y con el botón de la
+/// mano se desplaza la vista.
 class GameBoard extends StatefulWidget {
   final int cols;
   final int rows;
@@ -123,6 +126,12 @@ class _GameBoardState extends State<GameBoard> {
   final TransformationController _controller = TransformationController();
   Size? _viewport;
   bool _fitted = false;
+
+  /// Escala con la que el mapa cabe entero (la de «encajar»)
+  double _fitScale = 1;
+
+  /// Modo desplazar: arrastrar mueve la vista en lugar de dibujar o pintar
+  bool _panMode = false;
   String? _lastPaintedCell;
 
   @override
@@ -159,6 +168,7 @@ class _GameBoardState extends State<GameBoard> {
     final availW = max(1.0, vp.width - margin * 2);
     final availH = max(1.0, vp.height - margin * 2);
     final scale = min(availW / w, availH / h).clamp(0.1, 2.0).toDouble();
+    _fitScale = scale;
 
     // Centrado en el visor
     final dx = (vp.width - w * scale) / 2 - ox * scale;
@@ -167,6 +177,59 @@ class _GameBoardState extends State<GameBoard> {
     _controller.value = Matrix4.identity()
       ..translate(dx, dy)
       ..scale(scale, scale, 1.0);
+  }
+
+  /// Amplía o reduce [factor] veces alrededor de [focus] (por defecto, el
+  /// centro del visor). Entre la mitad y 5 veces la escala de encajar.
+  void _zoomBy(double factor, [Offset? focus]) {
+    final vp = _viewport;
+    if (vp == null) return;
+    final c = focus ?? Offset(vp.width / 2, vp.height / 2);
+    final m = _controller.value.clone();
+    final s = m.getMaxScaleOnAxis();
+    final target = (s * factor).clamp(_fitScale * 0.5, _fitScale * 5).toDouble();
+    final f = target / s;
+    if ((f - 1).abs() < 0.001) return;
+    _controller.value = Matrix4.identity()
+      ..translate(c.dx, c.dy)
+      ..scale(f, f, 1.0)
+      ..translate(-c.dx, -c.dy)
+      ..multiply(m);
+    setState(() {});
+  }
+
+  /// Botones de zoom, encajar y desplazar (abajo a la izquierda del mapa).
+  Widget _zoomControls() {
+    final cs = Theme.of(context).colorScheme;
+    Widget btn(IconData icon, String tip, VoidCallback onTap, {bool on = false}) =>
+        Material(
+          color: on ? cs.primary : cs.surfaceContainerHigh.withOpacity(0.92),
+          shape: const CircleBorder(),
+          elevation: 3,
+          child: IconButton(
+            tooltip: tip,
+            visualDensity: VisualDensity.compact,
+            icon: Icon(icon, size: 20, color: on ? cs.onPrimary : cs.onSurface),
+            onPressed: onTap,
+          ),
+        );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        btn(Icons.add, 'Zoom +', () => _zoomBy(1.25)),
+        const SizedBox(height: 6),
+        btn(Icons.remove, 'Zoom −', () => _zoomBy(0.8)),
+        const SizedBox(height: 6),
+        btn(Icons.fit_screen, tr('Encajar el mapa'), () {
+          _fit();
+          setState(() => _panMode = false);
+        }),
+        const SizedBox(height: 6),
+        btn(Icons.pan_tool_alt_outlined, tr('Desplazar la vista'), () {
+          setState(() => _panMode = !_panMode);
+        }, on: _panMode),
+      ],
+    );
   }
 
   ({int x, int y})? _cellAt(Offset p) {
@@ -231,41 +294,58 @@ class _GameBoardState extends State<GameBoard> {
           });
         }
 
-        return ClipRect(
+        final pan = _panMode;
+        return Stack(children: [
+          Positioned.fill(child: Listener(
+          // Rueda del ratón: zoom alrededor del puntero
+          onPointerSignal: (e) {
+            if (e is PointerScrollEvent) {
+              _zoomBy(e.scrollDelta.dy > 0 ? 0.9 : 1.1, e.localPosition);
+            }
+          },
+          child: ClipRect(
           child: Container(
             color: const Color(0xFF37474F),
             child: InteractiveViewer(
               transformationController: _controller,
               constrained: false,
-              minScale: 0.25,
-              maxScale: 3,
-              boundaryMargin: const EdgeInsets.all(200),
-              // Mapa fijo: sin desplazamiento ni zoom
-              panEnabled: false,
-              scaleEnabled: false,
+              minScale: 0.05,
+              maxScale: 10,
+              boundaryMargin: const EdgeInsets.all(2000),
+              // Solo en modo desplazar se arrastra / pellizca la vista; si no,
+              // los gestos son para mover fichas, dibujar o pintar.
+              panEnabled: pan,
+              scaleEnabled: pan,
+              onInteractionEnd: (_) => setState(() {}),
               child: SizedBox(
                 width: w,
                 height: h,
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
-                  onTapUp: (d) => _tap(d.localPosition),
-                  onLongPressStart: widget.onCellLongPress == null
+                  onTapUp: pan ? null : (d) => _tap(d.localPosition),
+                  onLongPressStart: pan || widget.onCellLongPress == null
                       ? null
                       : (d) {
                           final c = _cellAt(d.localPosition);
                           if (c != null) widget.onCellLongPress!(c.x, c.y);
                         },
-                  onPanStart: widget.paintMode
+                  onPanStart: pan
+                      ? null
+                      : widget.paintMode
                       ? (d) => _paint(d.localPosition)
                       : (widget.onPathStart != null
                           ? (d) => _pathStart(d.localPosition)
                           : null),
-                  onPanUpdate: widget.paintMode
+                  onPanUpdate: pan
+                      ? null
+                      : widget.paintMode
                       ? (d) => _paint(d.localPosition)
                       : (widget.onPathExtend != null
                           ? (d) => _pathUpdate(d.localPosition)
                           : null),
-                  onPanEnd: widget.paintMode
+                  onPanEnd: pan
+                      ? null
+                      : widget.paintMode
                       ? (_) => _lastPaintedCell = null
                       : (widget.onPathEnd != null
                           ? (_) {
@@ -434,7 +514,14 @@ class _GameBoardState extends State<GameBoard> {
               ),
             ),
           ),
-        );
+          ),
+          )),
+          Positioned(
+            left: 10,
+            bottom: 10 + MediaQuery.paddingOf(context).bottom,
+            child: _zoomControls(),
+          ),
+        ]);
       },
     );
   }

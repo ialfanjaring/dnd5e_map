@@ -61,6 +61,14 @@ const List<GuideStep> kMapEditorTutorial = [
         'with the selector: squares with the same number are linked, even in '
         'different scenes. When a token reaches one, the app asks which of '
         'the linked ones to go to. A door without a number is a normal door.',
+    tipEs: 'Para ver un ejemplo completo, abre en Mapas el mapa «Tutorial: '
+        'la aventura»: bosque, castillo, salón del trono, mazmorra y cueva, '
+        'cada uno de un tamaño y unidos por puertas, escaleras y un portal. '
+        'El cofre marca un tesoro: el Master decide qué hay dentro.',
+    tipEn: 'For a full example, open the map "Tutorial: the adventure" in '
+        'Maps: forest, castle, throne room, dungeon and cave, each a different '
+        'size and linked by doors, stairs and a portal. The chest marks '
+        'treasure: the Master decides what is inside.',
     scene: DemoScene(
       cols: 10,
       rows: 6,
@@ -68,8 +76,6 @@ const List<GuideStep> kMapEditorTutorial = [
       stairs: {'8_1', '1_4'},
       chest: {'8_4'},
     ),
-    tipEs: 'El cofre marca un tesoro: el Master decide qué hay dentro.',
-    tipEn: 'The chest marks treasure: the Master decides what is inside.',
   ),
   GuideStep(
     icon: Icons.layers_outlined,
@@ -110,9 +116,10 @@ const List<GuideStep> kMasterTutorial = [
     es: 'Crear la partida',
     en: 'Create the game',
     bodyEs: 'En Partidas pulsa «Crear partida», ponle un nombre y elige el '
-        'mapa. Entrarás en la sala de espera.\n\nEl botón de la llave muestra '
+        'mapa (para practicar, «Tutorial: la aventura»). Entrarás en la sala de espera.\n\nEl botón de la llave muestra '
         'el nombre de la sala y su código: compártelo con tus jugadores.',
-    bodyEn: 'In Games tap "Create game", give it a name and choose the map. '
+    bodyEn: 'In Games tap "Create game", give it a name and choose the map (to '
+        'practise, "Tutorial: the adventure"). '
         'You\'ll enter the waiting room.\n\nThe key button shows the room '
         'name and its code: share it with your players.',
   ),
