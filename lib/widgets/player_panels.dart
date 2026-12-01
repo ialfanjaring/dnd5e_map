@@ -400,19 +400,29 @@ class ActionsPanel extends StatelessWidget {
                   ),
                 ),
               ),
-              if (!inCombat) ...[
-                const SizedBox(height: 8),
-                OutlinedButton.icon(
-                  onPressed: () => used.value = {},
-                  icon: const Icon(Icons.restart_alt),
-                  label: const Tx('Reiniciar el turno'),
-                ),
-              ],
+              const SizedBox(height: 8),
+              // En combate, reiniciar el turno también lo aprueba el Master
+              OutlinedButton.icon(
+                onPressed: waiting.contains('all') ||
+                        !u.values.any((v) => v)
+                    ? null
+                    : () {
+                        if (inCombat && onRequestUndo != null) {
+                          onRequestUndo!('all', tr('todas las acciones del turno'));
+                        } else {
+                          used.value = {};
+                        }
+                      },
+                icon: const Icon(Icons.restart_alt),
+                label: Text(waiting.contains('all')
+                    ? tr('Esperando al Master…')
+                    : tr('Reiniciar el turno')),
+              ),
               Padding(
                 padding: const EdgeInsets.only(top: 6),
                 child: Tx(
                   inCombat
-                      ? 'Se reinicia al empezar tu turno. Para desmarcar una acción en combate, el Master tiene que aprobarlo.'
+                      ? 'Se reinicia al empezar tu turno. En combate, desmarcar una acción o reiniciar el turno lo tiene que aprobar el Master.'
                       : 'Se reinicia solo al empezar tu turno en combate.',
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 11, color: grey),

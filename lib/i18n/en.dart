@@ -1101,4 +1101,12 @@ const Map<String, String> enStrings = {
   'Patio del castillo': 'Castle courtyard',
   'Salón del trono': 'Throne room',
   'Cueva del tesoro': 'Treasure cave',
+  'todas las acciones del turno': 'all the actions of the turn',
+  'Se reinicia al empezar tu turno. En combate, desmarcar una acción o reiniciar el turno lo tiene que aprobar el Master.': 'It resets when your turn starts. In combat, unticking an action or resetting the turn has to be approved by the Master.',
+  'Has alcanzado el límite de': 'You have reached the limit of',
+  'Borra alguno para crear otro.': 'Delete one to create another.',
+  'personajes': 'characters',
+  'PNJ y criaturas': 'NPCs and creatures',
+  'mapas': 'maps',
+  'partidas': 'games',
 };

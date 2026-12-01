@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '../models/character.dart';
+import 'plan_limits.dart';
 
 class CharacterService {
   final CollectionReference<Map<String, dynamic>> _col =
@@ -22,7 +23,18 @@ class CharacterService {
 
   Future<void> save(Character c) async {
     if (c.id == null) {
-      await _col.add(c.toMap());
+      // Plan gratuito: máximo PlanLimits.characters (las reglas lo exigen)
+      final mine = await _col.where('ownerUid', isEqualTo: uid).get();
+      final n = PlanLimits.freeSlot(
+        {for (final d in mine.docs) d.id},
+        mine.docs.length,
+        PlanLimits.characters,
+        (i) => PlanLimits.characterId(uid, i),
+      );
+      if (n == null) {
+        throw const LimitReachedException('personajes', PlanLimits.characters);
+      }
+      await _col.doc(PlanLimits.characterId(uid, n)).set(c.toMap());
     } else {
       await _col.doc(c.id).set(c.toMap());
     }

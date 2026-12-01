@@ -398,7 +398,7 @@ class _GameScreenState extends State<GameScreen>
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Tx('Desmarcar acción'),
+        title: Tx(key == 'all' ? 'Reiniciar el turno' : 'Desmarcar acción'),
         content: Text(tr('En combate, para recuperar «{a}» el Master tiene que aprobarlo. ¿Se lo pides?')
             .replaceAll('{a}', title)),
         actions: [
@@ -436,9 +436,11 @@ class _GameScreenState extends State<GameScreen>
       }
       _undoPending.value = {..._undoPending.value}..remove(r.key);
       if (r.status == 'ok') {
-        _turnUsed.value = {..._turnUsed.value, r.key: false};
-        // Recuperar el movimiento devuelve todos los pies del turno
-        if (r.key == 'move') {
+        _turnUsed.value = r.key == 'all'
+            ? <String, bool>{}
+            : {..._turnUsed.value, r.key: false};
+        // Recuperar el movimiento (o todo el turno) devuelve todos los pies
+        if (r.key == 'move' || r.key == 'all') {
           _movedFeet.remove('p_$_uid');
           _dashed.remove('p_$_uid');
           setState(() {});

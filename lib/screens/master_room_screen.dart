@@ -12,6 +12,7 @@ import 'map_picker_screen.dart';
 import '../widgets/avatars.dart';
 import '../widgets/resolved_character.dart';
 import '../i18n/i18n.dart';
+import '../widgets/game_sheet_widgets.dart';
 import '../widgets/app_icon.dart';
 
 /// Sala de selección para el Master: comparte el código y ve a los
@@ -196,22 +197,76 @@ class MasterRoomScreen extends StatelessWidget {
                       for (final p in players)
                         Card(
                           child: ListTile(
+                            // La misma ficha que ve el jugador en la partida
                             onTap: () => Navigator.push(
                               context,
                               MaterialPageRoute(
-                                builder: (_) => CharacterSheetScreen(
-                                  character: p.character,
+                                builder: (_) => Scaffold(
+                                  appBar: AppBar(title: Text(p.character.name)),
+                                  body: SafeArea(
+                                    top: false,
+                                    child: PlayerLiveSheet(
+                                      gameCode: gameCode,
+                                      uid: p.uid,
+                                      canEdit: true,
+                                      isMaster: true,
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
-                            leading: EntityAvatar.character(
-                              p.character.characterClass,
+                            leading: EntityAvatar.player(
+                              classIndex: p.character.characterClass,
+                              avatar: p.avatar,
+                              color: p.color,
+                              color2: p.color2,
                             ),
-                            title: Text(
-                              p.character.name,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                              ),
+                            // Personaje y, al lado, el nickname de quien lo lleva
+                            title: Wrap(
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              spacing: 8,
+                              runSpacing: 2,
+                              children: [
+                                Text(
+                                  p.character.name,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                if (p.nickname.isNotEmpty)
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 8, vertical: 2),
+                                    decoration: BoxDecoration(
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .secondaryContainer,
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          Icons.person_outline,
+                                          size: 14,
+                                          color: Theme.of(context)
+                                              .colorScheme
+                                              .onSecondaryContainer,
+                                        ),
+                                        const SizedBox(width: 4),
+                                        Text(
+                                          p.nickname,
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            color: Theme.of(context)
+                                                .colorScheme
+                                                .onSecondaryContainer,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                              ],
                             ),
                             subtitle: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -219,7 +274,6 @@ class MasterRoomScreen extends StatelessWidget {
                                 CharacterQuickStats(
                                   character: p.character,
                                   prefix: '${p.character.summary}\n',
-                                  suffix: p.nickname.isEmpty ? '' : ' · ${p.nickname}',
                                 ),
                                 SpellSummaryText(indexes: p.character.spells),
                               ],

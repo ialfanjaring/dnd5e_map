@@ -10,6 +10,7 @@ import '../models/creature.dart';
 import '../models/game_models.dart';
 import '../widgets/avatars.dart';
 import '../widgets/game_board.dart' show CellPing;
+import 'plan_limits.dart';
 import 'profile_service.dart';
 
 /// Jugador dentro de una partida, con una copia de su personaje.
@@ -128,13 +129,58 @@ class GameService {
     }
   }
 
+  DocumentReference<Map<String, dynamic>> get _myUserDoc =>
+      FirebaseFirestore.instance.collection('users').doc(_user.uid);
+
+  /// Quita de la lista `games` de mi perfil las partidas que ya no existen
+  /// (una por una: las reglas solo permiten un cambio por escritura).
+  Future<List<String>> _syncMyGameList() async {
+    final snap = await _myUserDoc.get();
+    final list = List<String>.from(
+        (snap.data()?['games'] as List?)?.map((e) => e.toString()) ?? []);
+    final alive = <String>[];
+    for (final code in list) {
+      if ((await _games.doc(code).get()).exists) {
+        alive.add(code);
+      } else {
+        try {
+          await _myUserDoc.update({
+            'games': FieldValue.arrayRemove([code]),
+            'lastGame': code,
+          });
+        } catch (_) {}
+      }
+    }
+    return alive;
+  }
+
   Future<String> _createGame(String name) async {
+    // Plan gratuito: máximo PlanLimits.games partidas a la vez. Cuentan las
+    // de la lista del perfil y las antiguas que aún no estaban en ella.
+    final listed = await _syncMyGameList();
+    final owned = await _games.where('masterUid', isEqualTo: _user.uid).get();
+    final total = {...listed, for (final d in owned.docs) d.id}.length;
+    if (total >= PlanLimits.games) {
+      throw const LimitReachedException('partidas', PlanLimits.games);
+    }
+
     for (var i = 0; i < 10; i++) {
       final code = _randomCode();
       final ref = _games.doc(code);
 
       if (!(await ref.get()).exists) {
-        await ref.set({
+        // La partida y su anotación en el perfil van juntas: las reglas
+        // comprueban que la lista no pase del límite.
+        final batch = FirebaseFirestore.instance.batch();
+        batch.set(
+          _myUserDoc,
+          {
+            'games': FieldValue.arrayUnion([code]),
+            'lastGame': code,
+          },
+          SetOptions(merge: true),
+        );
+        batch.set(ref, {
           'name': name,
           'masterUid': _user.uid,
           // Solo el nickname: el correo no se comparte con los jugadores.
@@ -145,6 +191,7 @@ class GameService {
           'createdAt': FieldValue.serverTimestamp(),
           'lastActivity': FieldValue.serverTimestamp(),
         });
+        await batch.commit();
         return code;
       }
     }
@@ -185,8 +232,13 @@ class GameService {
   }
 
   /// true si el usuario actual ya ha entrado en la partida con un personaje.
-  Stream<bool> amIInGame(String code) =>
-      _playersCol(code).doc(_user.uid).snapshots().map((snap) => snap.exists);
+  /// Solo cuenta cuando el servidor ya lo ha guardado: si se entrara al mapa
+  /// con el alta aún pendiente, las reglas todavía no lo verían como miembro
+  /// y Firestore rechazaría (y cerraría) las escuchas del mapa y las fichas.
+  Stream<bool> amIInGame(String code) => _playersCol(code)
+      .doc(_user.uid)
+      .snapshots(includeMetadataChanges: true)
+      .map((snap) => snap.exists && !snap.metadata.hasPendingWrites);
 
   Future<void> leave(String code) => _playersCol(code).doc(_user.uid).delete();
 
@@ -426,13 +478,35 @@ class GameService {
     final ref = _tokensCol(code).doc('p_${_user.uid}');
     if ((await ref.get()).exists) return;
 
+    // Entra con la partida ya empezada: su ficha va a la primera casilla
+    // libre de la primera escena (sin fichas ni muros).
+    var cell = (x: 0, y: 0);
+    try {
+      final game = (await _games.doc(code).get()).data() ?? {};
+      final size = Scenes.sizeOf(game, 0);
+      final tokens = await _tokensCol(code).get();
+      final occupied = <String>{
+        for (final t in tokens.docs)
+          if (t.data()['hidden'] != true &&
+              ((t.data()['floor'] ?? 0) as num).toInt() == 0)
+            cellKey(((t.data()['x'] ?? 0) as num).toInt(),
+                ((t.data()['y'] ?? 0) as num).toInt()),
+      };
+      final terrain = await terrainOnce(code, 0);
+      terrain.forEach((k, v) {
+        if (Terrains.parse(v).rule == MoveRule.blocked) occupied.add(k);
+      });
+      cell = _freeCell(occupied, size.cols, size.rows);
+    } catch (_) {}
+
     await ref.set({
       'kind': 'player',
       'refId': _user.uid,
       'number': 1,
       'label': '',
-      'x': 0,
-      'y': 0,
+      'x': cell.x,
+      'y': cell.y,
+      'floor': 0,
       'hidden': false,
       'span': 1,
     });
@@ -1244,8 +1318,8 @@ class GameService {
   // ACTIVIDAD, LIMPIEZA Y FIN DE SESIÓN
   // ==========================================
 
-  /// Una partida sin actividad durante este tiempo se borra.
-  static const Duration inactivityLimit = Duration(hours: 24);
+  // Las partidas no caducan: solo se borran cuando el Master las termina.
+  // (El límite es de número de partidas, ver PlanLimits.games.)
 
   /// Marca la partida como activa (se llama cada pocos minutos mientras
   /// alguien tiene el mapa abierto).
@@ -1291,7 +1365,19 @@ class GameService {
     try {
       await _deleteCollection(game.collection('chat'));
     } catch (_) {}
-    await game.delete();
+    // La partida sale de la lista del perfil en la misma escritura (libera
+    // uno de los huecos del plan)
+    final batch = FirebaseFirestore.instance.batch();
+    batch.delete(game);
+    batch.set(
+      _myUserDoc,
+      {
+        'games': FieldValue.arrayRemove([code]),
+        'lastGame': code,
+      },
+      SetOptions(merge: true),
+    );
+    await batch.commit();
   }
 
   /// Reinicia la sala (solo el Master): la partida vuelve al estado de sala
@@ -1328,15 +1414,18 @@ class GameService {
     await deleteGameData(code);
   }
 
-  /// Borra mis partidas inactivas (más de 24 h) o terminadas y devuelve todas
+  /// Borra mis partidas terminadas y devuelve todas
   /// las que siguen activas (la más reciente primero), para poder
   /// reconectarse como Master a cualquiera de ellas.
   Future<List<({String code, String name, String status})>>
       cleanupAndFindMyGames() async {
     final snap =
         await _games.where('masterUid', isEqualTo: _user.uid).get();
+    // Libera los huecos de partidas que ya no existen
+    try {
+      await _syncMyGameList();
+    } catch (_) {}
 
-    final now = DateTime.now();
     final alive =
         <({String code, String name, String status, DateTime? at})>[];
 
@@ -1344,8 +1433,8 @@ class GameService {
       final data = d.data();
       final at = ((data['lastActivity'] ?? data['createdAt']) as Timestamp?)
           ?.toDate();
-      final stale = data['status'] == 'ended' ||
-          (at != null && now.difference(at) > inactivityLimit);
+      // Sin límite de tiempo: solo se limpian las que se terminaron
+      final stale = data['status'] == 'ended';
 
       if (stale) {
         try {

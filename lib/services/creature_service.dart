@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '../models/creature.dart';
+import 'plan_limits.dart';
 
 class CreatureService {
   final FirebaseFirestore _db = FirebaseFirestore.instance;
@@ -24,7 +25,18 @@ class CreatureService {
 
   Future<void> save(Creature c) async {
     if (c.id == null) {
-      await _col.add(c.toMap());
+      // Plan gratuito: máximo PlanLimits.creatures (las reglas lo exigen)
+      final mine = await _col.where('ownerUid', isEqualTo: uid).get();
+      final n = PlanLimits.freeSlot(
+        {for (final d in mine.docs) d.id},
+        mine.docs.length,
+        PlanLimits.creatures,
+        (i) => PlanLimits.creatureId(uid, i),
+      );
+      if (n == null) {
+        throw const LimitReachedException('PNJ y criaturas', PlanLimits.creatures);
+      }
+      await _col.doc(PlanLimits.creatureId(uid, n)).set(c.toMap());
     } else {
       await _col.doc(c.id).set(c.toMap());
     }

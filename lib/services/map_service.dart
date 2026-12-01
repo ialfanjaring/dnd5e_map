@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '../models/map_template.dart';
+import 'plan_limits.dart';
 
 /// Mapas creados por el Master (solo los suyos) y aplicación de un mapa a
 /// una partida. Los mapas predeterminados no se guardan: viven en el código.
@@ -27,7 +28,18 @@ class MapService {
       'updatedAt': FieldValue.serverTimestamp(),
     };
     if (m.id == null) {
-      await _col.add(data);
+      // Plan gratuito: máximo PlanLimits.maps (las reglas lo exigen)
+      final mine = await _col.get();
+      final n = PlanLimits.freeSlot(
+        {for (final d in mine.docs) d.id},
+        mine.docs.length,
+        PlanLimits.maps,
+        PlanLimits.mapId,
+      );
+      if (n == null) {
+        throw const LimitReachedException('mapas', PlanLimits.maps);
+      }
+      await _col.doc(PlanLimits.mapId(n)).set(data);
     } else {
       await _col.doc(m.id).set(data);
     }

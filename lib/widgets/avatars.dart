@@ -130,13 +130,31 @@ class EntityAvatar extends StatelessWidget {
   final IconData icon;
   final Color color;
   final double radius;
+  final Color? iconColor;
 
   const EntityAvatar({
     super.key,
     required this.icon,
     required this.color,
     this.radius = 20,
+    this.iconColor,
   });
+
+  /// La misma ficha que el jugador usa en el mapa (icono y colores elegidos);
+  /// si no ha elegido nada, la de su clase.
+  factory EntityAvatar.player({
+    required String classIndex,
+    String avatar = '',
+    int? color,
+    int? color2,
+    double radius = 20,
+  }) =>
+      EntityAvatar(
+        icon: Avatars.avatarIcon(avatar) ?? Avatars.classIcon(classIndex),
+        color: color == null ? Colors.grey : Color(color),
+        iconColor: color2 == null ? null : Color(color2),
+        radius: radius,
+      );
 
   factory EntityAvatar.character(String classIndex, {double radius = 20}) =>
       EntityAvatar(
@@ -161,7 +179,7 @@ class EntityAvatar extends StatelessWidget {
     return CircleAvatar(
       radius: radius,
       backgroundColor: color,
-      child: Icon(icon, color: Colors.white, size: radius * 1.1),
+      child: Icon(icon, color: iconColor ?? Colors.white, size: radius * 1.1),
     );
   }
 }

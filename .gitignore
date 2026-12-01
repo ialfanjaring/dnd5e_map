@@ -59,5 +59,8 @@ android/key.properties
 *.keystore
 .wrangler/
 worker/.dev.vars
+ios/Flutter/ephemeral/
+.firebase/
+functions/node_modules/
 
 public_site/
