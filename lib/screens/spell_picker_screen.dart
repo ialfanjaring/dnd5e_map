@@ -213,29 +213,32 @@ class _SpellPickerScreenState extends State<SpellPickerScreen> {
           onChanged: (v) => setState(() => _query = v.trim().toLowerCase()),
         ),
         const SizedBox(height: 8),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(right: 6),
-                child: ChoiceChip(
-                  label: const Tx('Todos'),
-                  selected: _levelFilter == null,
-                  onSelected: (_) => setState(() => _levelFilter = null),
-                ),
+        // Wrap en lugar de una fila con desplazamiento horizontal: en Windows
+        // y en la web la rueda del ratón no desplaza en horizontal, así que
+        // los chips de nivel 8 y 9 quedaban fuera de la pantalla.
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            ChoiceChip(
+              label: const Tx('Todos'),
+              selected: _levelFilter == null,
+              onSelected: (_) => setState(() => _levelFilter = null),
+            ),
+            for (final level in presentLevels)
+              ChoiceChip(
+                label: Text(level == 0 ? tr('Trucos') : '${tr('Nv.')} $level'),
+                selected: _levelFilter == level,
+                onSelected: (_) => setState(() {
+                  _levelFilter = level;
+                  // Un nivel por encima de lo que puede lanzar saldría vacío
+                  // con «Solo hasta nivel N» activado: se desactiva.
+                  if (maxLevel != null && _onlyCastable && level > maxLevel) {
+                    _onlyCastable = false;
+                  }
+                }),
               ),
-              for (final level in presentLevels)
-                Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: ChoiceChip(
-                    label: Text(level == 0 ? tr('Trucos') : '${tr('Nv.')} $level'),
-                    selected: _levelFilter == level,
-                    onSelected: (_) => setState(() => _levelFilter = level),
-                  ),
-                ),
-            ],
-          ),
+          ],
         ),
         if (maxLevel != null)
           SwitchListTile(

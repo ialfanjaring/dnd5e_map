@@ -769,9 +769,36 @@ class _GameScreenState extends State<GameScreen>
   List<GameToken> get _onFloor =>
       _tokens.where((t) => !t.hidden && t.floor == _floor).toList();
 
+  /// Reintentos hechos tras un error de permisos (el alta del jugador o el
+  /// token pueden tardar un momento en verse en las reglas)
+  int _permissionRetries = 0;
+  bool _retryPending = false;
+
   void _onError(Object e, [StackTrace? st]) {
     // Al terminar la sesión se borra la partida y los permisos fallan: es normal
     if (!mounted || _ended) return;
+    // Firestore cierra una escucha al rechazarla: se vuelven a abrir todas
+    // un par de veces antes de mostrar el error.
+    if (e.toString().contains('permission-denied') && _permissionRetries < 2) {
+      // Varias escuchas fallan a la vez: un solo reintento por tanda
+      if (_retryPending) return;
+      _retryPending = true;
+      _permissionRetries++;
+      Future.delayed(Duration(milliseconds: 1500 * _permissionRetries), () {
+        _retryPending = false;
+        if (!mounted || _ended) return;
+        for (final sub in _subs) {
+          sub.cancel();
+        }
+        _subs.clear();
+        _listen();
+        _subscribeTerrain();
+        if (!widget.isMaster) {
+          _service.ensurePlayerToken(_code).catchError(_onError);
+        }
+      });
+      return;
+    }
     setState(() => _error = e);
   }
 
@@ -2586,6 +2613,10 @@ class _GameScreenState extends State<GameScreen>
           final panelW = min(380.0, w * 0.9);
           final toolsW = min(widget.isMaster ? 380.0 : 340.0, w * 0.85);
           const anim = Duration(milliseconds: 220);
+          // Altura que ocupan los botones de zoom (4 botones + márgenes).
+          // Las dos pestañas laterales usan la misma altura para quedar simétricas.
+          const zoomH = 205.0;
+          final leftTabBottom = h < 560 ? max(0.0, min(zoomH, h - 80)) : 0.0;
 
           final myTurn = (_combat?.inTurns ?? false) &&
               _combat!.current == 'p_$_uid';
@@ -2697,12 +2728,14 @@ class _GameScreenState extends State<GameScreen>
                 ),
               ),
 
-              // Pestaña para abrir/cerrar el panel de la izquierda
+              // Pestaña para abrir/cerrar el panel de la izquierda.
+              // En pantallas bajas (móvil en horizontal) se centra en el hueco
+              // que queda por encima de los botones de zoom para no taparlos.
               AnimatedPositioned(
                 duration: anim,
                 curve: Curves.easeOut,
                 top: 0,
-                bottom: 0,
+                bottom: leftTabBottom,
                 left: _bottomOpen ? toolsW + pad.left : pad.left,
                 child: Align(
                   alignment: Alignment.centerLeft,
@@ -2757,11 +2790,12 @@ class _GameScreenState extends State<GameScreen>
               ),
 
               // Pestaña para abrir/cerrar el panel de la derecha
+              // (a la misma altura que la de la izquierda, por simetría)
               AnimatedPositioned(
                 duration: anim,
                 curve: Curves.easeOut,
                 top: 0,
-                bottom: 0,
+                bottom: leftTabBottom,
                 right: _panelOpen ? panelW + pad.right : pad.right,
                 child: Align(
                   alignment: Alignment.centerRight,
